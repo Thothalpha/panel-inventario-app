@@ -4,6 +4,10 @@ from . import config
 
 # De la más reciente a la más antigua. Cada punto, una frase pensada para quien usa la app (no para programadores).
 NOVEDADES = [
+    {"version": "0.6.1", "fecha": "2026-12-04", "titulo": "Icono nuevo", "puntos": [
+        "La app ya tiene su propio icono (el babuino de Thoth) en el Dock, Launchpad y la carpeta Aplicaciones, "
+        "en lugar del logo de Python. Si aún ves el antiguo, cierra la app y vuelve a abrirla.",
+    ]},
     {"version": "0.6.0", "fecha": "2026-12-04", "titulo": "Etiquetas RUMM V2 y exportar a CSV", "puntos": [
         "Holded: etiquetas de código de barras RUMM V2 listas para imprimir en hojas APLI 10558. En Productos, marca "
         "los productos (o filtra una colección) y pulsa «🏷 Etiquetas V2»; también desde el detalle de un producto.",

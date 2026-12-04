@@ -30,7 +30,7 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Panel Inventario")
 app = BUNDLE(
     coll,
     name="Panel Inventario.app",
-    icon=None,
+    icon="assets/PanelInventario.icns",
     bundle_identifier="com.thothalpha.panelinventario",
     version=VERSION,
     info_plist={
