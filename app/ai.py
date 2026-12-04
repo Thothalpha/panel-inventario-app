@@ -20,7 +20,7 @@ import anthropic
 import openai
 
 from . import alerts as alerts_mod
-from . import analytics, config, credentials, data, files, holded, integrations, skills
+from . import analytics, config, credentials, data, etiquetas, files, holded, integrations, skills
 
 log = logging.getLogger(__name__)
 MAX_TOOL_CHARS = 30000
@@ -51,7 +51,7 @@ Cómo trabajas:
 - Documentos: el usuario puede adjuntar Excel, CSV o PDF (verás «Documentos adjuntos» con su id): léelos con leer_documento.
   Puedes entregar archivos descargables: Excel de productos con cifras del panel → exportar_productos_excel (preferible: no
   transcribas cifras a mano); Excel libre → crear_excel; rellenar un Excel adjunto conservando su formato → rellenar_excel;
-  informe → crear_pdf. Cuando generes un archivo, la app muestra el botón para guardarlo: no escribas enlaces ni rutas.
+  informe → crear_pdf. Cuando generes un archivo, la app muestra el botón para guardarlo: no escribas enlaces ni rutas.{ERP_EXTRA}
 - Si el panel está en MODO DEMO, menciónalo una vez: los datos no son en vivo."""
 
 
@@ -70,7 +70,9 @@ ERP_NOTES = {
 def system_prompt() -> str:
     sec = config.section()
     tools = "consulta_odoo / agregado_odoo" if sec == "odoo" else "consulta_holded"
-    base = (SYSTEM_BASE.replace("{ERP_TOOLS}", tools).replace("{ERP_NOTES}", ERP_NOTES[sec])
+    extra = ("\n- Etiquetas de código de barras RUMM (hojas APLI) → generar_etiquetas_v2 (carga antes la skill etiquetas-v2)."
+             if sec == "holded" else "")
+    base = (SYSTEM_BASE.replace("{ERP_TOOLS}", tools).replace("{ERP_NOTES}", ERP_NOTES[sec]).replace("{ERP_EXTRA}", extra)
             .replace("{ERP}", config.erp_name()))
     ctx = (config.load_settings().get("contexto_empresa") or "").strip()
     return base + skills.prompt_section() + (f"\n\nContexto de la empresa:\n{ctx}" if ctx else "")
@@ -226,6 +228,26 @@ DOC_TOOLS = [
              "required": ["tipo"], "additionalProperties": False}}},
          "required": ["nombre_archivo", "titulo", "bloques"], "additionalProperties": False}},
 ]
+ETIQUETAS_TOOL = {
+    "name": "generar_etiquetas_v2",
+    "description": ("Etiquetas de código de barras RUMM diseño V2: ZIP con una hoja A4 APLI 10558 (44 etiquetas) por "
+                    "referencia y talla, en una carpeta por proveedor. Los EAN-13, tallas y proveedor salen de Holded "
+                    "(nunca se inventan); el PVP es el precio de Holded + IVA. Usa primero solo_revisar=true para ver "
+                    "nombre, color, género, PVP y lo que queda fuera; luego genera, con ajustes si hace falta. Solo lectura."),
+    "input_schema": {"type": "object", "properties": {
+        "referencias": {"type": "array", "items": {"type": "string"},
+                        "description": "Códigos RUM (RUM988017), SKU de Holded o nombres de modelo"},
+        "coleccion": {"type": "string", "description": "Alternativa: todas las de una colección (FUJI, WAVE…)"},
+        "tallas": {"type": "array", "items": {"type": "string"}, "description": "Opcional: solo estas tallas"},
+        "temporada": {"type": "string", "description": "Texto vertical junto a la referencia (por defecto la última usada, SS27)"},
+        "regenerar_escala": {"type": "boolean", "description": "Si la escala de tallas cambió desde el último lote, rehacer todas sus tallas (por defecto true)"},
+        "solo_revisar": {"type": "boolean", "description": "true = no genera, devuelve los datos que llevarían las etiquetas"},
+        "ajustes": {"type": "array", "description": "Correcciones por referencia RUM antes de generar",
+                    "items": {"type": "object", "properties": {
+                        "ref": {"type": "string"}, "nombre": {"type": "string"}, "color": {"type": "string"},
+                        "genero": {"type": "string"}, "pvp": {"type": "number"}},
+                        "required": ["ref"], "additionalProperties": False}}},
+        "additionalProperties": False}}
 SKILL_TOOL = {
     "name": "cargar_skill",
     "description": "Carga las instrucciones de una skill (guía de trabajo) de la lista de skills disponibles.",
@@ -236,6 +258,8 @@ SKILL_TOOL = {
 def tools_for_section():
     base = ([t for t in TOOLS if t["name"] not in ODOO_ONLY] + [HOLDED_TOOL]) if config.section() == "holded" else list(TOOLS)
     base += DOC_TOOLS
+    if config.section() == "holded":
+        base.append(ETIQUETAS_TOOL)
     if skills.available():
         base.append(SKILL_TOOL)
     return base + integrations.tools()
@@ -317,6 +341,33 @@ def _file_out(ctx, item):
             "nota": "El usuario ya ve el botón para guardarlo en Descargas."}
 
 
+def _etiquetas_tool(args, ctx, snap):
+    prep = etiquetas.preparar(snap, args.get("referencias"), None, args.get("coleccion"), args.get("tallas"))
+    fuera = [{"producto": m["producto"], "ref": m["ref"], "motivo": m["motivo"]} for m in prep["modelos"] if m["motivo"]]
+    fuera += [{"producto": r, "motivo": "No encontrado en Holded"} for r in prep["no_encontrados"]]
+    ok = [m for m in prep["modelos"] if not m["motivo"]]
+    if args.get("solo_revisar"):
+        return {"temporada": prep["temporada"], "fuera": fuera, "modelos": [
+            {k: m[k] for k in ("ref", "producto", "nombre", "color", "genero", "pvp", "aviso_pvp", "proveedor",
+                               "escala", "escala_anterior")} |
+            {"tallas": [{k: f[k] for k in ("talla", "gtin", "motivo")} for f in m["tallas"]]} for m in ok]}
+    aj = {str(a.get("ref") or "").upper(): a for a in args.get("ajustes") or []}
+    pedidos = []
+    for m in ok:
+        a = aj.get(m["ref"].upper(), {})
+        pedidos.append({"pid": m["pid"], **{k: a[k] for k in ("nombre", "color", "genero", "pvp") if k in a},
+                        "tallas": args.get("tallas")})
+    if not pedidos:
+        return {"error": "Ninguna referencia se puede etiquetar", "fuera": fuera}
+    res = etiquetas.generar(snap, pedidos, args.get("temporada"), args.get("regenerar_escala", True) is not False,
+                            origin="asistente")
+    ctx["files"].append(res["file"])
+    return {"archivo_creado": res["file"]["name"], "hojas": res["hojas"], "referencias": res["referencias"],
+            "proveedores": res["proveedores"], "fuera": fuera + res["fuera"], "escalas_cambiadas": res["escalas_cambiadas"],
+            "avisos": res["avisos"], "recordatorio": res["aviso"],
+            "nota": "El usuario ya ve el botón para guardarlo en Descargas."}
+
+
 def run_tool(name, args, ctx):
     # Herramientas que no necesitan los datos del ERP
     if name == "cargar_skill":
@@ -334,6 +385,8 @@ def run_tool(name, args, ctx):
     if res is not None:
         return res
     s, snap, metrics, al = ctx["state"]
+    if name == "generar_etiquetas_v2":
+        return _etiquetas_tool(args, ctx, snap)
     if name == "exportar_productos_excel":
         return _file_out(ctx, files.export_products(
             metrics, config.erp_name() + (" (demo)" if snap.get("source") == "demo" else ""), args.get("campos") or [],

@@ -4,6 +4,17 @@ from . import config
 
 # De la más reciente a la más antigua. Cada punto, una frase pensada para quien usa la app (no para programadores).
 NOVEDADES = [
+    {"version": "0.6.0", "fecha": "2026-12-04", "titulo": "Etiquetas RUMM V2 y exportar a CSV", "puntos": [
+        "Holded: etiquetas de código de barras RUMM V2 listas para imprimir en hojas APLI 10558. En Productos, marca "
+        "los productos (o filtra una colección) y pulsa «🏷 Etiquetas V2»; también desde el detalle de un producto.",
+        "Antes de generar puedes revisar y corregir nombre, color, género, PVP y tallas, con vista previa de la etiqueta. "
+        "Los códigos de barras salen de Holded y nunca se inventan: lo que no tiene EAN válido se queda fuera y se explica.",
+        "Recibes un ZIP con una hoja por referencia y talla, en una carpeta por proveedor. Imprime al 100 % (tamaño real).",
+        "Si la escala de tallas de un modelo cambia, la app lo avisa y rehace todas sus tallas.",
+        "El asistente también las prepara: «hazme las etiquetas de la colección WAVE».",
+        "Botón «⬇ CSV» en las tablas (productos, alertas, tallas, mayor demanda…) de Odoo y Holded: se guarda en "
+        "Descargas listo para abrir en Excel.",
+    ]},
     {"version": "0.5.0", "fecha": "2026-11-20", "titulo": "Documentos, Excel y skills en el asistente", "puntos": [
         "Adjunta Excel, CSV o PDF en el chat (clip 📎 junto al cuadro de texto): el asistente los lee y trabaja con ellos.",
         "Pide al asistente un Excel o un PDF, por ejemplo «hazme un Excel con el stock disponible de estas referencias, "

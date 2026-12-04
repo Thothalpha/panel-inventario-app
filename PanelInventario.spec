@@ -3,15 +3,17 @@
 import re
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 VERSION = re.search(r'APP_VERSION = "([^"]+)"', Path("app/config.py").read_text()).group(1)
 
 a = Analysis(
     ["panel_inventario.py"],
     pathex=["."],
-    datas=[("static", "static"), ("skills", "skills")] + collect_data_files("fpdf"),
-    hiddenimports=collect_submodules("uvicorn") + ["keyring.backends.macOS", "app.main", "app.desktop", "truststore", "certifi", "openpyxl", "pypdf", "fpdf"],
+    binaries=collect_dynamic_libs("pypdfium2_raw"),
+    datas=[("static", "static"), ("skills", "skills"), ("app/recursos_etiquetas", "app/recursos_etiquetas")]
+          + collect_data_files("fpdf") + collect_data_files("pypdfium2") + collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2_cfg"),
+    hiddenimports=collect_submodules("uvicorn") + ["keyring.backends.macOS", "app.main", "app.desktop", "truststore", "certifi", "openpyxl", "pypdf", "fpdf", "pypdfium2", "pypdfium2_raw", "pypdfium2_cfg", "PIL", "app.etiquetas"] + collect_submodules("pypdfium2") + collect_submodules("pypdfium2_cfg"),
     excludes=["tkinter", "matplotlib", "numpy", "pandas", "PyQt5", "PyQt6", "PySide6", "gi"],
     noarchive=False,
 )

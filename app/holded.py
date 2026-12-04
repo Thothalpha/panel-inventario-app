@@ -146,6 +146,32 @@ def variant_size(v: dict, idx: int) -> str:
     return norm_size(size) or f"Variante {idx + 1}"
 
 
+COLOR_NAMES = ("color", "colour", "colores")
+_RUMM_REF = re.compile(r"\bRUM\d{4,}\b", re.I)
+
+
+def rumm_ref(p: dict) -> str:
+    """Código de producto RUMM (RUM988017). En Holded va en la descripción del producto (el SKU es interno)."""
+    for field in ("description", "factory_code", "sku", "barcode"):
+        m = _RUMM_REF.search(str(p.get(field) or ""))
+        if m:
+            return m.group(0).upper()
+    return ""
+
+
+def ean_of(v) -> str:
+    """Código de barras limpio: el primer grupo de 8–14 dígitos (Holded a veces guarda espacios o texto añadido)."""
+    m = re.search(r"\d{8,14}", str(v or ""))
+    return m.group(0) if m else ""
+
+
+def option_value(opts, names) -> str:
+    for o in opts or []:
+        if str(o.get("name") or "").strip().lower() in names and o.get("value"):
+            return str(o["value"]).strip()
+    return ""
+
+
 def channel_of(tags) -> str:
     """Canal de venta a partir de las etiquetas del albarán (tienda, decathlon, club…)."""
     for t in tags or []:
@@ -318,12 +344,17 @@ def fetch_snapshot(c: HoldedReadOnly, grid: list, warnings: list) -> dict:
             "on_hand": on_hand, "free": on_hand, "virtual": on_hand, "incoming": 0.0, "outgoing": 0.0,
             "cost": cost, "price": num(p.get("price")),
             "sale_ok": bool(p.get("for_sale", True)), "purchase_ok": bool(p.get("for_purchase", True)),
+            # Para las etiquetas: código RUMM (en la descripción), EAN, precio con impuestos y color si existe
+            "rumm_ref": rumm_ref(p), "barcode": ean_of(p.get("barcode")), "price_total": num(p.get("total")),
+            "color": option_value(p.get("attributes"), COLOR_NAMES),
         }
         if vlist:
             variants[pid] = []
             for i, v in enumerate(vlist):
                 variants[pid].append({"vid": v.get("id"), "size": variant_size(v, i), "sku": v.get("sku") or "",
-                                      "on_hand": num(v.get("stock"))})
+                                      "on_hand": num(v.get("stock")), "barcode": ean_of(v.get("barcode")),
+                                      "price": num(v.get("price")),
+                                      "color": option_value(v.get("options"), COLOR_NAMES)})
                 vid_owner[v.get("id")] = pid
             variants[pid].sort(key=lambda x: (size_rank(x["size"]), x["size"]))
         stocks = p.get("stocks") or []

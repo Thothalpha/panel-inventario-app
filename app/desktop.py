@@ -117,6 +117,18 @@ def main():
         pdf = files.create_pdf("selftest", "Selftest", [{"tipo": "tabla", "columnas": ["Ref", "€"], "filas": [["A-1", 1]]}])
         assert files.read(x["id"])["filas"] and files.read(pdf["id"])["paginas"], "documentos ilegibles"
         files.delete(x["id"]); files.delete(pdf["id"])
+        # Etiquetas RUMM V2: fuentes y logos empaquetados, hoja A4 y vista previa PNG (pypdfium2)
+        from app import config as cfg, etiquetas
+        cfg.set_section("holded")
+        snap = {"products": {1: {"name": "SHIRT EMBER MEN", "rumm_ref": "RUM988017", "ref": "S", "price": 41.322}},
+                "variants": {1: [{"size": t, "barcode": g, "price": 0} for t, g in
+                                 (("S", "8436625035677"), ("M", "8436625035684"))]}, "suppliers": {}}
+        lab = etiquetas.generar(snap, [{"pid": 1}], "SS27", origin="selftest")
+        png = etiquetas.vista_previa_png(snap, {"pid": 1})
+        assert lab["hojas"] == 2 and png[:4] == b"\x89PNG", "etiquetas"
+        files.delete(lab["file"]["id"])
+        csvf = files.create_csv("selftest", ["Ref", "Stock"], [["A-1", 1.5]])
+        files.delete(csvf["id"])
         # HTTPS real con la configuración de certificados de la app (Odoo, OpenRouter y GitHub lo usan)
         import ssl
         import xmlrpc.client

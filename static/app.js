@@ -1,7 +1,7 @@
 /* Panel de inventario — frontend */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const state = { data: null, rules: null, sort: { key: "value", dir: -1 }, sev: "", chat: [], charts: {} };
+const state = { data: null, rules: null, sort: { key: "value", dir: -1 }, sev: "", chat: [], charts: {}, sel: new Set(), detailPid: null };
 
 const nf = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
@@ -336,7 +336,7 @@ function filteredProducts() {
     (!st || (st === "riesgo" && riskIds.has(p.id)) || (st === "pedir" && p.suggested_order > 0) ||
       (st === "exceso" && p.coverage_days > 365) || (st === "parado" && p.days_idle > 180 && p.on_hand > 0) || (st === "stock" && p.on_hand > 0) || (st === "tallas" && (p.sizes_out || []).length)));
 }
-function renderProducts() {
+function sortedProducts() {
   const rows = filteredProducts();
   const { key, dir } = state.sort;
   rows.sort((a, b) => {
@@ -346,10 +346,23 @@ function renderProducts() {
     if (y === null || y === undefined) return -1;
     return (typeof x === "string" ? x.localeCompare(y) : x - y) * dir;
   });
-  $("#f-count").textContent = `${rows.length} productos`;
+  return rows;
+}
+const canLabel = () => SECTION === "holded" && !STATIC;
+function updateLabelBtn() {
+  const n = state.sel.size;
+  $("#p-labels").textContent = n ? `🏷 Etiquetas V2 (${n})` : "🏷 Etiquetas V2";
+}
+function renderProducts() {
+  const rows = sortedProducts();
+  const { key, dir } = state.sort;
+  $("#f-count").textContent = `${rows.length} productos` + (canLabel() && state.sel.size ? ` · ${state.sel.size} marcados` : "");
   const cols = COLS();
-  const head = `<thead><tr>${cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? "num" : ""}" ${k === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${l}</th>`).join("")}</tr></thead>`;
-  const body = rows.slice(0, 500).map(p => `<tr data-id="${p.id}">${cols.map(([k, , n]) => {
+  const selCol = canLabel();
+  const shown = rows.slice(0, 500);
+  const allSel = shown.length && shown.every(p => state.sel.has(p.id));
+  const head = `<thead><tr>${selCol ? `<th class="sel"><input type="checkbox" id="sel-all" ${allSel ? "checked" : ""} title="Marcar los filtrados" aria-label="Marcar todos los productos filtrados"></th>` : ""}${cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? "num" : ""}" ${k === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${l}</th>`).join("")}</tr></thead>`;
+  const body = shown.map(p => `<tr data-id="${p.id}">${selCol ? `<td class="sel"><input type="checkbox" data-sel="${p.id}" ${state.sel.has(p.id) ? "checked" : ""} aria-label="Marcar ${esc(p.ref)}"></td>` : ""}${cols.map(([k, , n]) => {
     let v = p[k];
     if (k === "stockout_date") v = fmtDate(v);
     else if (k === "sizes_out") v = esc((v || []).join(", ") || "—");
@@ -359,12 +372,18 @@ function renderProducts() {
     return `<td class="${n ? "num" : ""} ${k === "name" ? "name" : ""}">${v}</td>`;
   }).join("")}</tr>`).join("");
   $("#products").innerHTML = head + `<tbody>${body}</tbody>`;
-  $$("#products th").forEach(th => th.addEventListener("click", () => {
+  $$("#products th[data-k]").forEach(th => th.addEventListener("click", () => {
     const k = th.dataset.k;
     state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === "coverage_days" || k === "ref" || k === "name" ? 1 : -1) };
     renderProducts();
   }));
-  $$("#products tbody tr").forEach(tr => tr.addEventListener("click", () => openDetail(+tr.dataset.id)));
+  $$("#products tbody tr").forEach(tr => tr.addEventListener("click", e => { if (!e.target.closest(".sel")) openDetail(+tr.dataset.id); }));
+  $$("#products [data-sel]").forEach(cb => cb.addEventListener("change", () => {
+    cb.checked ? state.sel.add(+cb.dataset.sel) : state.sel.delete(+cb.dataset.sel);
+    updateLabelBtn(); $("#f-count").textContent = `${rows.length} productos` + (state.sel.size ? ` · ${state.sel.size} marcados` : "");
+  }));
+  $("#sel-all")?.addEventListener("change", e => { shown.forEach(p => e.target.checked ? state.sel.add(p.id) : state.sel.delete(p.id)); renderProducts(); });
+  if (selCol) updateLabelBtn();
 }
 ["#f-text", "#f-categ", "#f-family", "#f-abc", "#f-state"].forEach(s => $(s).addEventListener("input", renderProducts));
 
@@ -372,6 +391,7 @@ function renderProducts() {
 async function openDetail(pid) {
   const dlg = $("#detail");
   const p = state.data.products.find(x => x.id === pid);
+  state.detailPid = pid;
   $("#d-title").textContent = `${p.ref} · ${p.name}`;
   $("#d-sub").textContent = `${p.categ} · ${LABELS.family}: ${p.family || "—"} · ${p.uom}${p.supplier ? " · Proveedor: " + p.supplier : ""}`;
   $("#d-kpis").innerHTML = "";
@@ -429,10 +449,11 @@ async function openDetail(pid) {
       scales: { x: { grid: { display: false }, ticks: { color: css("--ink-2") } }, y: { grid: { color: css("--grid") }, ticks: { color: css("--ink-2") } } },
     }),
   });
-  const tbl = (title, head, rows) => `<div class="card"><h3>${title}</h3>${rows.length ? `<div class="table-wrap"><table class="tbl"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small">Sin datos</p>`}</div>`;
+  const tbl = (title, head, rows) => `<div class="card"><div class="card-head"><h3>${title}</h3>${rows.length ? `<button class="btn ghost small" data-csv-name="${esc(p.ref + " " + title)}" title="Exportar a CSV (Descargas)">⬇ CSV</button>` : ""}</div>${rows.length ? `<div class="table-wrap"><table class="tbl"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small">Sin datos</p>`}</div>`;
   const ST = { agotada: "⛔ Agotada", riesgo: "▲ En riesgo", ok: "Bien", "sin demanda": "Sin ventas" };
-  const sizesTbl = (m.sizes || []).length ? tbl("Tallas", ["Talla", "SKU", "Stock", "Vendidas 13 sem", "Previsión 30 d", "Cobertura (d)", "Rotura", "Estado"],
-    m.sizes.map(z => [`<b>${esc(z.size)}</b>`, esc(z.sku), fmt(z.on_hand), fmt(z.demand_13w), fmt(z.forecast_30d), fmt(z.coverage_days),
+  const ean = SECTION === "holded" && (m.sizes || []).some(z => z.gtin);
+  const sizesTbl = (m.sizes || []).length ? tbl("Tallas", ["Talla", "SKU", ...(ean ? ["EAN"] : []), "Stock", "Vendidas 13 sem", "Previsión 30 d", "Cobertura (d)", "Rotura", "Estado"],
+    m.sizes.map(z => [`<b>${esc(z.size)}</b>`, esc(z.sku), ...(ean ? [esc(z.gtin || "—")] : []), fmt(z.on_hand), fmt(z.demand_13w), fmt(z.forecast_30d), fmt(z.coverage_days),
       fmtDate(z.stockout_date), `<span class="size-st ${z.status.replace(" ", "-")}">${ST[z.status] || esc(z.status)}</span>`])) : "";
   const chans = Object.entries(m.channels || {});
   const chanTbl = chans.length ? tbl("Ventas por canal (12 meses)", ["Canal", "Unidades"], chans.map(([k, v]) => [esc(k), fmt(v)])) : "";
@@ -443,6 +464,7 @@ async function openDetail(pid) {
   $("#d-ask").onclick = () => { dlg.close(); showTab("asistente"); sendChat(`Analiza el producto ${m.ref} (${m.name}): situación, riesgo y qué me recomiendas hacer.`); };
 }
 $("#d-close").addEventListener("click", () => $("#detail").close());
+$("#d-labels").addEventListener("click", () => { if (state.detailPid) { $("#detail").close(); openLabels([state.detailPid]); } });
 
 /* ---------------------------------------------------------------- alertas */
 const FIELD_LABEL = { products: "Productos", categories: "Categorías", families: "Familias de referencia" };
@@ -1223,7 +1245,7 @@ async function maybeWhatsNew() {
 ["#wn-close", "#wn-ok"].forEach(s => $(s).addEventListener("click", () => $("#whats-new").close()));
 
 /* ---------------------------------------------------------------- documentos */
-const FILE_ICON = { excel: "📊", csv: "📄", pdf: "📕" };
+const FILE_ICON = { excel: "📊", csv: "📄", pdf: "📕", zip: "🏷" };
 const docs = { pending: [], saved: {} };
 const fmtSize = b => b >= 1048576 ? fmt(b / 1048576, 1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 
@@ -1399,13 +1421,14 @@ function applySectionUI() {
   $$(".erp").forEach(e => e.textContent = ERP());
   $("#conn-chip").title = `Conexión con ${ERP()} y proveedor de IA`;
   $("#refresh").title = `Volver a leer ${ERP()}`;
+  $("#p-labels").hidden = $("#d-labels").hidden = STATIC;
 }
 async function switchSection(sec) {
   if (sec === SECTION || !SECTIONS[sec]) return;
   SECTION = sec;
   try { localStorage.setItem("inv-section", sec); } catch {}
   // Todo lo que se ve es de la sección anterior: se vacía antes de cargar la nueva
-  state.data = null; state.rules = null; state.acfg = null; state.chat = []; setup.status = null;
+  state.data = null; state.rules = null; state.acfg = null; state.chat = []; setup.status = null; state.sel = new Set();
   docs.pending = []; renderAttachments();
   $$("dialog[open]").forEach(d => d.close());
   $("#warnings").innerHTML = "";
@@ -1420,6 +1443,192 @@ async function switchSection(sec) {
   await start();
 }
 $$("#section-switch button").forEach(b => b.addEventListener("click", () => switchSection(b.dataset.section)));
+
+/* ---------------------------------------------------------------- exportar CSV */
+const today = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+function csvLocal(nombre, columnas, filas) {  // demo estática: descarga directa del navegador
+  const cell = v => {
+    if (v === null || v === undefined) return "";
+    if (Array.isArray(v)) v = v.join(", ");
+    if (typeof v === "number") v = Number.isInteger(v) ? String(v) : String(+v.toFixed(3)).replace(".", ",");
+    v = String(v);
+    return /[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  };
+  const txt = "﻿" + [columnas, ...filas].map(r => r.map(cell).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" }));
+  a.download = nombre + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function showToast(html, file) {
+  const t = $("#toast");
+  t.innerHTML = `<button class="toast-x" aria-label="Cerrar">✕</button>${html}${file ? fileCard(file) : ""}`;
+  t.hidden = false;
+  bindFileCards(t);
+  t.querySelector(".toast-x").addEventListener("click", () => { t.hidden = true; });
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => { t.hidden = true; }, 20000);
+}
+async function exportCSV(nombre, columnas, filas, btn) {
+  nombre = `${ERP()} - ${nombre} (${today()})`;
+  if (STATIC) return csvLocal(nombre, columnas, filas);
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("/api/export/csv", { method: "POST", body: JSON.stringify({ nombre, columnas, filas }) });
+    docs.saved[r.file.id] = r.path;
+    showToast(`<b>CSV guardado en Descargas</b> · ${fmt(filas.length)} filas`, r.file);
+  } catch (e) {
+    showToast(`<span class="err">No se ha podido exportar: ${esc(e.message)}</span>`);
+  } finally { if (btn) btn.disabled = false; }
+}
+function tableToRows(table) {
+  const cellsOf = tr => [...tr.children].filter(c => !c.classList.contains("sel")).map(c => c.textContent.trim().replace(/\s+/g, " "));
+  const head = table.querySelector("thead tr");
+  const body = [...table.querySelectorAll("tbody tr")];
+  return { columnas: head ? cellsOf(head) : cellsOf(body.shift()), filas: body.map(cellsOf) };
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-csv-name]");
+  if (!b) return;
+  const table = b.closest(".card")?.querySelector("table");
+  if (!table) return;
+  const { columnas, filas } = tableToRows(table);
+  exportCSV(b.dataset.csvName, columnas, filas, b);
+});
+$("#p-csv").addEventListener("click", e => {
+  if (!state.data) return;
+  const cols = [...(SECTION === "holded" ? [["rumm_ref", "Código RUMM"]] : []), ...COLS()];
+  const rows = sortedProducts();
+  const fam = $("#f-family").value, cat = $("#f-categ").value;
+  exportCSV("Productos" + (fam ? " " + fam : "") + (cat ? " " + cat : ""), cols.map(c => c[1]),
+    rows.map(p => cols.map(([k]) => p[k] ?? null)), e.currentTarget);
+});
+$("#a-csv").addEventListener("click", e => {
+  if (!state.data) return;
+  const list = visibleAlerts();
+  exportCSV("Alertas", ["Severidad", "Tipo", "Ref.", "Producto", LABELS.categ, LABELS.family, "Alerta", "Detalle", "Acción", "Impacto €", "Vista"],
+    list.map(a => [SEV[a.severity]?.label || a.severity, kindLabel(a.kind), a.ref, a.name, a.categ, a.family, a.title, a.detail, a.action,
+      a.impact_eur ?? null, !!a.acked]), e.currentTarget);
+});
+
+/* ---------------------------------------------------------------- etiquetas RUMM V2 (Holded) */
+const lb = { modelos: [], img: null };
+const GENEROS = ["", "MEN", "WOMEN", "UNISEX"];
+async function apiBlob(path, body) {
+  const r = await fetch(path, { method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", "X-Section": SECTION, ...(APP_TOKEN ? { "X-App-Token": APP_TOKEN } : {}) } });
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.blob();
+}
+async function openLabels(pids) {
+  const dlg = $("#labels");
+  $("#lb-body").innerHTML = `<p class="muted">Leyendo códigos de barras y precios de Holded…</p>`;
+  $("#lb-result").innerHTML = ""; $("#lb-preview").hidden = true; $("#lb-go").disabled = true;
+  if (!dlg.open) dlg.showModal();
+  try {
+    const r = await api("/api/etiquetas/preparar", { method: "POST", body: JSON.stringify({ pids }) });
+    lb.modelos = r.modelos;
+    $("#lb-season").value = r.temporada || "SS27";
+    renderLabels();
+    const first = lb.modelos.findIndex(m => !m.motivo);
+    if (first >= 0) previewLabel(first);
+  } catch (e) {
+    $("#lb-body").innerHTML = `<div class="lb-sum err">${esc(e.message)}</div>`;
+  }
+}
+function lbCount() {
+  return $$("#lb-body [data-t]:checked").length;
+}
+function renderLabels() {
+  const ok = lb.modelos.map((m, i) => [m, i]).filter(([m]) => !m.motivo);
+  const out = lb.modelos.filter(m => m.motivo);
+  const row = ([m, i]) => `<tr data-i="${i}">
+    <td class="lb-ref"><b>${esc(m.ref)}</b> <span class="muted small">${esc(m.coleccion || "")}</span>
+      <div class="small">${esc(m.producto)}</div><div class="muted small">${esc(m.proveedor || "Sin proveedor")}</div></td>
+    <td><input class="lb-in" data-f="nombre" value="${esc(m.nombre)}" aria-label="Nombre en la etiqueta"></td>
+    <td><input class="lb-in" data-f="color" value="${esc(m.color)}" placeholder="—" aria-label="Color"></td>
+    <td><select data-f="genero" aria-label="Género">${GENEROS.map(g => `<option value="${g}" ${g === m.genero ? "selected" : ""}>${g || "—"}</option>`).join("")}</select></td>
+    <td><input class="lb-in lb-pvp" data-f="pvp" value="${m.pvp ?? ""}" inputmode="decimal" aria-label="PVP con IVA"> €
+      ${m.aviso_pvp ? `<div class="lb-note warn-t">${esc(m.aviso_pvp)}</div>` : ""}</td>
+    <td><div class="lb-sizes">${m.tallas.map(t => t.valida
+      ? `<label class="lb-size" title="EAN ${esc(t.gtin)}"><input type="checkbox" data-t="${esc(t.talla)}" ${t.incluir ? "checked" : ""}> ${esc(t.talla)}</label>`
+      : `<span class="lb-size bad" title="${esc(t.motivo)}">${esc(t.talla)}</span>`).join("")}</div>
+      ${m.escala_anterior ? `<div class="lb-note warn-t">La escala ha cambiado (antes ${esc(m.escala_anterior.join(" "))}): hay que reenviar todas sus tallas a fábrica</div>` : ""}
+      ${m.tallas.some(t => !t.valida) ? `<div class="lb-note muted">Tachadas: sin código de barras válido en Holded</div>` : ""}</td>
+    <td><button class="btn ghost small" data-prev="${i}" title="Ver cómo queda">👁</button></td></tr>`;
+  $("#lb-body").innerHTML = (ok.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Referencia · producto en Holded · proveedor</th><th>Nombre en la etiqueta</th><th>Color</th><th>Género</th><th>PVP (con IVA)</th><th>Tallas</th><th></th></tr></thead><tbody>${ok.map(row).join("")}</tbody></table></div>`
+      : `<div class="lb-sum err">Ninguno de los productos se puede etiquetar.</div>`) +
+    (out.length ? `<div class="lb-out"><b>Se quedan fuera (${out.length}):</b><ul>${out.map(m => `<li>${esc(m.producto)} — ${esc(m.motivo)}</li>`).join("")}</ul></div>` : "");
+  const sync = () => { const n = lbCount(); $("#lb-go").textContent = n ? `Generar ZIP (${n} hoja${n === 1 ? "" : "s"})` : "Generar ZIP"; $("#lb-go").disabled = !n; };
+  $$("#lb-body [data-t]").forEach(cb => cb.addEventListener("change", sync));
+  $$("#lb-body [data-prev]").forEach(b => b.addEventListener("click", () => previewLabel(+b.dataset.prev)));
+  $$("#lb-body [data-f]").forEach(inp => inp.addEventListener("change", () => {
+    const i = +inp.closest("tr").dataset.i;
+    if ($("#lb-preview").dataset.i === String(i)) previewLabel(i);
+  }));
+  sync();
+}
+function lbCollect(i) {
+  const tr = $(`#lb-body tr[data-i="${i}"]`);
+  const v = f => tr.querySelector(`[data-f="${f}"]`).value.trim();
+  return { pid: lb.modelos[i].pid, nombre: v("nombre"), color: v("color"), genero: v("genero"), pvp: v("pvp"),
+    tallas: [...tr.querySelectorAll("[data-t]:checked")].map(c => c.dataset.t) };
+}
+async function previewLabel(i) {
+  const box = $("#lb-preview");
+  box.dataset.i = i;
+  try {
+    const ped = lbCollect(i);
+    if (!ped.tallas.length) ped.tallas = null;
+    const blob = await apiBlob("/api/etiquetas/vista-previa", { modelo: ped, temporada: $("#lb-season").value });
+    if (lb.img) URL.revokeObjectURL(lb.img);
+    lb.img = URL.createObjectURL(blob);
+    $("#lb-img").src = lb.img;
+    box.hidden = false;
+  } catch (e) {
+    box.hidden = true;
+    $("#lb-result").innerHTML = `<div class="lb-sum err">Vista previa: ${esc(e.message)}</div>`;
+  }
+}
+$("#lb-go").addEventListener("click", async () => {
+  const peds = lb.modelos.map((m, i) => m.motivo ? null : lbCollect(i)).filter(p => p && p.tallas.length);
+  if (!peds.length) return;
+  const btn = $("#lb-go");
+  btn.disabled = true;
+  const n = lbCount();
+  $("#lb-result").innerHTML = `<div class="lb-sum">⏳ Generando ${n} hoja${n === 1 ? "" : "s"}… (unos ${Math.max(2, Math.round(n * 0.6))} s)</div>`;
+  try {
+    const r = await api("/api/etiquetas/generar", { method: "POST", body: JSON.stringify({
+      modelos: peds, temporada: $("#lb-season").value, regenerar_escala: $("#lb-regen").checked }) });
+    const li = a => a.length ? `<ul>${a.join("")}</ul>` : "";
+    $("#lb-result").innerHTML = `<div class="lb-sum"><b>✅ ${r.hojas} hoja${r.hojas === 1 ? "" : "s"}</b> de ${r.referencias} referencia${r.referencias === 1 ? "" : "s"} · carpetas: ${esc(r.proveedores.join(", "))}
+      ${r.escalas_cambiadas.length ? `<div class="lb-note warn-t"><b>Escalas de tallas cambiadas</b> (reenvía estas hojas a fábrica):${li(r.escalas_cambiadas.map(x => `<li>${esc(x.ref)}: antes ${esc(x.antes.join(" "))} → ahora ${esc(x.ahora.join(" "))}</li>`))}</div>` : ""}
+      ${r.fuera.length ? `<div class="lb-note"><b>Fuera:</b>${li(r.fuera.map(x => `<li>${esc(x.ref || x.producto)}${x.talla ? " " + esc(x.talla) : ""} — ${esc(x.motivo)}</li>`))}</div>` : ""}
+      ${r.avisos.length ? `<div class="lb-note warn-t">${li(r.avisos.map(a => `<li>${esc(a)}</li>`))}</div>` : ""}
+      ${fileCard(r.file)}</div>`;
+    bindFileCards($("#lb-result"));
+    loadDocs();
+  } catch (e) {
+    $("#lb-result").innerHTML = `<div class="lb-sum err">${esc(e.message).replace(/\n/g, "<br>")}</div>`;
+  } finally { btn.disabled = false; }
+});
+$("#lb-close").addEventListener("click", () => $("#labels").close());
+$("#lb-season").addEventListener("change", () => { const i = $("#lb-preview").dataset.i; if (i !== undefined && !$("#lb-preview").hidden) previewLabel(+i); });
+$("#p-labels").addEventListener("click", () => {
+  if (!state.data) return;
+  let pids = [...state.sel];
+  if (!pids.length) {
+    const rows = sortedProducts();
+    if (!rows.length) return;
+    if (rows.length > 120) {
+      showToast(`<b>Marca los productos</b> (casilla de la izquierda) o filtra por ${esc(LABELS.family.toLowerCase())}: hay ${rows.length} en la lista y el máximo por lote es 120.`);
+      return;
+    }
+    pids = rows.map(p => p.id);
+  }
+  openLabels(pids);
+});
 
 $("#review-close").addEventListener("click", () => { $("#review").hidden = true; LS.set("review-closed", true); });
 start();

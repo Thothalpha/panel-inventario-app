@@ -26,9 +26,10 @@ log = logging.getLogger(__name__)
 
 MAX_UPLOAD = 25 * 1024 * 1024
 KEEP_DAYS = 60
-TYPES = {".xlsx": "excel", ".xlsm": "excel", ".csv": "csv", ".pdf": "pdf"}
+TYPES = {".xlsx": "excel", ".xlsm": "excel", ".csv": "csv", ".pdf": "pdf", ".zip": "zip"}
 MIME = {"excel": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "csv": "text/csv",
-        "pdf": "application/pdf"}
+        "pdf": "application/pdf", "zip": "application/zip"}
+IMPORTABLE = {".xlsx", ".xlsm", ".csv", ".pdf"}   # los ZIP solo los genera la app (etiquetas)
 
 
 class FileError(ValueError):
@@ -133,7 +134,7 @@ def import_file(name: str, content: bytes) -> dict:
     ext = Path(name or "").suffix.lower()
     if ext == ".xls":
         raise FileError("Los .xls antiguos no se pueden leer: guárdalo como .xlsx desde Excel")
-    if ext not in TYPES:
+    if ext not in IMPORTABLE:
         raise FileError("Formato no admitido: sube un Excel (.xlsx), un CSV o un PDF")
     if not content:
         raise FileError("El archivo está vacío")
@@ -157,6 +158,12 @@ def describe(f: dict) -> str:
         return f"{len(PdfReader(p).pages)} páginas"
     if f["type"] == "csv":
         return f"{len(_csv_rows(p))} filas"
+    if f["type"] == "zip":
+        import zipfile
+        with zipfile.ZipFile(p) as z:
+            names = [n for n in z.namelist() if n.lower().endswith(".pdf") and not n.split("/")[-1].startswith("_")]
+            folders = {n.split("/")[0] for n in names if "/" in n}
+        return f"{len(names)} hojas de etiquetas · {len(folders)} proveedor{'es' if len(folders) != 1 else ''}"
     return ""
 
 
@@ -225,6 +232,10 @@ def read(fid: str, sheet: str = None, start: int = 1, rows: int = 150) -> dict:
             pages.append({"pagina": i + 1, "texto": txt[:12000]})
         return {"documento": f["name"], "paginas_totales": n, "paginas": pages,
                 "nota": ("Hay más páginas: pide desde_fila=" + str(last + 1) + " (= página)") if last < n else "Fin del PDF"}
+    if f["type"] == "zip":
+        import zipfile
+        with zipfile.ZipFile(p) as z:
+            return {"documento": f["name"], "contenido": z.namelist()[:400], "resumen": f.get("summary", "")}
     raise FileError("Tipo de documento no legible")
 
 
@@ -283,6 +294,44 @@ def _finish(wb, name: str, origin: str) -> dict:
     tmp = _dir() / f"tmp-{uuid.uuid4().hex}.xlsx"
     wb.save(tmp)
     return _register("generado", safe_name(name, ".xlsx"), src_path=tmp, origin=origin)
+
+
+MAX_CSV_ROWS = 100_000
+
+
+def _csv_val(v):
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "Sí" if v else "No"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v != v:  # NaN
+            return ""
+        return str(int(v)) if v.is_integer() else f"{v:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(_csv_val(x)) for x in v)
+    if isinstance(v, dict):
+        return ", ".join(f"{k}: {_csv_val(x)}" for k, x in v.items())
+    t = str(v)
+    # Evita que Excel interprete un texto como fórmula al abrir el CSV
+    return "'" + t if t[:1] in ("=", "+", "@") else t
+
+
+def create_csv(name: str, columns: list, rows: list, origin="tabla") -> dict:
+    """CSV para Excel en español: separador «;», decimales con coma y UTF-8 con BOM (acentos y €)."""
+    if not columns:
+        raise FileError("La tabla no tiene columnas")
+    if len(rows) > MAX_CSV_ROWS:
+        raise FileError(f"Demasiadas filas ({len(rows)}); máximo {MAX_CSV_ROWS}")
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+    w.writerow([str(c) for c in columns])
+    for r in rows:
+        w.writerow([_csv_val(v) for v in (r if isinstance(r, (list, tuple)) else [r])])
+    return _register("generado", safe_name(name, ".csv"), src_bytes=("\ufeff" + buf.getvalue()).encode("utf-8"),
+                     origin=origin)
 
 
 def create_excel(name: str, sheets: list, origin="asistente") -> dict:

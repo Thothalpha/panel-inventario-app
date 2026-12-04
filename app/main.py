@@ -16,14 +16,14 @@ import xmlrpc.client
 import anthropic
 import openai
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from urllib.parse import unquote
 
-from . import (ai, alerts, analytics, changelog, config, credentials, data, files, holded, integrations,
+from . import (ai, alerts, analytics, changelog, config, credentials, data, etiquetas, files, holded, integrations,
                models_catalog, skills)
 from .odoo_client import DB_HINT, fault_message, is_db_fault
 
@@ -443,6 +443,16 @@ def files_save(fid: str):
     return {"path": _files_call(files.save_to_downloads, fid)}
 
 
+@app.post("/api/export/csv")
+async def export_csv(req: Request):
+    """Exporta una tabla de la app a CSV y lo guarda directamente en Descargas. {nombre, columnas, filas}"""
+    b = await req.json()
+    item = await run_in_threadpool(_files_call, files.create_csv, str(b.get("nombre") or "tabla"),
+                                   b.get("columnas") or [], b.get("filas") or [])
+    path = _files_call(files.save_to_downloads, item["id"])
+    return {"file": {k: item[k] for k in ("id", "name", "type", "size")}, "path": path}
+
+
 @app.post("/api/files/open")
 async def files_open(req: Request):
     body = await req.json()
@@ -494,3 +504,36 @@ async def integrations_toggle(iid: str, req: Request):
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
+
+
+# ----------------------------------------------------------------------------- etiquetas RUMM V2 (solo Holded)
+def _etq_call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except etiquetas.EtiquetasError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/etiquetas/preparar")
+async def etiquetas_preparar(req: Request):
+    """{refs?, pids?, coleccion?, tallas?} → modelos con sus tallas, EAN, PVP y lo que queda fuera."""
+    b = await req.json()
+    _, snap, _, _ = await run_in_threadpool(_odoo_errors, state)
+    return _etq_call(etiquetas.preparar, snap, b.get("refs"), b.get("pids"), b.get("coleccion"), b.get("tallas"))
+
+
+@app.post("/api/etiquetas/vista-previa")
+async def etiquetas_preview(req: Request):
+    b = await req.json()
+    _, snap, _, _ = await run_in_threadpool(_odoo_errors, state)
+    png = await run_in_threadpool(_etq_call, etiquetas.vista_previa_png, snap, b.get("modelo") or {}, b.get("temporada"))
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/etiquetas/generar")
+async def etiquetas_generar(req: Request):
+    """{modelos: [{pid, nombre, color, genero, pvp, tallas}], temporada, regenerar_escala} → ZIP en Documentos."""
+    b = await req.json()
+    _, snap, _, _ = await run_in_threadpool(_odoo_errors, state)
+    return await run_in_threadpool(_etq_call, etiquetas.generar, snap, b.get("modelos") or [], b.get("temporada"),
+                                   b.get("regenerar_escala", True) is not False)

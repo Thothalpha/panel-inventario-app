@@ -76,7 +76,7 @@
     </div>
 
     <div class="card">
-      <h2>Mayor demanda prevista (30 días)</h2>
+      <div class="card-head"><h2>Mayor demanda prevista (30 días)</h2><button class="btn ghost small" data-csv-table="top-demand" data-csv-name="Mayor demanda 30 días" title="Exportar esta tabla a CSV (Descargas)">⬇ CSV</button></div>
       <div class="table-wrap"><table id="top-demand" class="tbl"></table></div>
     </div>
   </section>
@@ -98,6 +98,9 @@
         <option value="stock">Con stock</option>
       </select>
       <span id="f-count" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="p-labels" class="btn holded-only" title="Etiquetas de código de barras RUMM V2 de los productos marcados (o de los filtrados)">🏷 Etiquetas V2</button>
+      <button id="p-csv" class="btn ghost" title="Exportar los productos filtrados a CSV (Descargas)">⬇ CSV</button>
     </div>
     <div class="card flush"><div class="table-wrap"><table id="products" class="tbl sortable"></table></div></div>
   </section>
@@ -115,6 +118,8 @@
       <label class="check"><input type="checkbox" id="a-acked"> Mostrar vistas</label>
       <button id="ack-all" class="btn ghost">Marcar visibles como vistas</button>
       <span id="a-count" class="muted small"></span>
+      <span class="spacer"></span>
+      <button id="a-csv" class="btn ghost" title="Exportar las alertas visibles a CSV (Descargas)">⬇ CSV</button>
     </div>
     <div id="alert-list" class="alert-list"></div>
 
@@ -341,8 +346,29 @@
   <div class="card"><h3>Demanda semanal y previsión</h3><p class="muted small" id="d-method"></p><div class="chart-box tall"><canvas id="ch-demand"></canvas></div></div>
   <div class="card"><h3>Proyección de stock</h3><p class="muted small">Stock a mano − demanda prevista + compras pendientes en su fecha. Líneas: punto de pedido y stock de seguridad.</p><div class="chart-box"><canvas id="ch-proj"></canvas></div></div>
   <div class="grid2" id="d-tables"></div>
-  <div class="row end"><button class="btn" id="d-ask">Preguntar a la IA por este producto</button></div>
+  <div class="row end"><button class="btn ghost holded-only" id="d-labels">🏷 Etiquetas V2</button><button class="btn" id="d-ask">Preguntar a la IA por este producto</button></div>
 </dialog>
+
+<dialog id="labels" aria-labelledby="lb-title">
+  <div class="detail-head">
+    <div><h2 id="lb-title">Etiquetas de código de barras RUMM V2</h2>
+      <span class="muted small">Una hoja A4 APLI 10558 (44 etiquetas) por referencia y talla · carpeta por proveedor · los códigos de barras salen de Holded</span></div>
+    <button class="btn ghost" id="lb-close" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="lb-opts">
+    <label>Temporada <input id="lb-season" maxlength="12" size="6" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="lb-regen" checked> Si la escala de tallas ha cambiado, rehacer todas las tallas de esa referencia</label>
+  </div>
+  <div id="lb-body" class="lb-body"><p class="muted">Cargando…</p></div>
+  <div class="lb-preview" id="lb-preview" hidden><img id="lb-img" alt="Vista previa de la etiqueta"><span class="muted small">Vista previa a pantalla (no la imprimas desde aquí)</span></div>
+  <div id="lb-result"></div>
+  <div class="wn-foot lb-foot">
+    <span class="lb-print small">🖨 Imprimir al <b>100 % (tamaño real)</b>, sin «ajustar a página», en hojas APLI 10558. Prueba antes una hoja en papel normal.</span>
+    <button class="btn primary" id="lb-go">Generar ZIP</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
 
 <script src="static/app.js"></script>
 </body>

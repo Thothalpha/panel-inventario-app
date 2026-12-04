@@ -18,6 +18,11 @@ el ERP, su clave y modelo de IA, sus datos, sus alertas, sus ajustes y su gasto 
 | **Asistente IA** | Chat que consulta las métricas del panel y Odoo (solo lectura). Muestra las consultas que ha hecho y el coste de cada respuesta. También gestiona las alertas: propone crearlas, modificarlas, eliminarlas o configurar las automáticas, y tú aplicas cada cambio con un botón |
 | **Configuración** | Conexiones, parámetros de previsión y alertas, y contexto de la empresa para el asistente |
 
+**Exportar a CSV:** botón «⬇ CSV» en las tablas (productos filtrados, alertas visibles, tallas y demás tablas del detalle,
+mayor demanda). Se guarda en Descargas con separador «;», decimales con coma y UTF-8, listo para Excel en español.
+
+**Etiquetas RUMM V2 (solo Holded):** ver [Etiquetas de código de barras](#etiquetas-de-código-de-barras-rumm-v2-holded).
+
 **Novedades:** tras cada actualización, la primera vez que abres la app aparece una ventana con lo nuevo (solo una vez).
 
 **Alertas automáticas:**
@@ -77,9 +82,30 @@ prefieres revisarlo antes de ejecutarlo, está en [`scripts/instalar-mac.sh`](sc
 | Demanda | Líneas de **albaranes** (excepto cancelados), **netas de devoluciones** (unidades negativas) + consumo de las órdenes de producción terminadas |
 | Compras pendientes | Líneas de pedidos de compra no recibidas (`supplied = false`), con su fecha prevista |
 | Plazo de entrega | Holded no lo guarda: se usa el plazo por defecto de Configuración |
+| Código RUMM (etiquetas) | `RUM\d+` de la **descripción** del producto (el SKU de Holded es interno) |
+| EAN-13 (etiquetas) | `barcode` de cada variante; en productos sin variantes, el del producto |
 
 Holded permite unas 100 peticiones por minuto: la app las espacia y reintenta si recibe un 429, así que la primera
 carga de datos puede tardar algo más que en Odoo.
+
+## Etiquetas de código de barras RUMM V2 (Holded)
+
+En **Productos** marca los productos (casilla de la izquierda) o filtra una colección y pulsa **🏷 Etiquetas V2**;
+también desde el detalle de un producto. El asistente las prepara igual (`generar_etiquetas_v2`, skill `etiquetas-v2`).
+
+- Resultado: ZIP con **una hoja A4 APLI 10558 (44 etiquetas de 48,5 × 25,4 mm) por referencia y talla**, nombrada
+  `RUM988017_M.pdf`, en una **carpeta por proveedor** (`_SIN PROVEEDOR` si no tiene), más un muestrario y `_LISTA.tsv`.
+- Diseño V2 del manual de marca (Geist Mono, lomo con logo y corredor, escala de tallas con la actual marcada, PVP,
+  EAN-13 vectorial, referencia y temporada en vertical). Generador: `app/etiquetas_v2.py`; datos de Holded:
+  `app/etiquetas.py`; fuentes y logos en `app/recursos_etiquetas/` (Geist Mono, licencia SIL OFL).
+- **El EAN nunca se inventa**: sin código de barras o con un EAN-13 no válido, esa talla queda fuera con el motivo.
+  Sin código `RUM…` en la descripción de Holded, el producto queda fuera.
+- **PVP con IVA**: precio de Holded × 1,21 (o el total con impuestos si Holded lo trae), redondeado a euros si queda a
+  menos de 5 céntimos; si no es redondo se avisa. Nombre, color, género y PVP se pueden corregir antes de generar,
+  con vista previa.
+- **Escala de tallas**: la app recuerda la escala de cada referencia en el último lote. Si cambia (talla nueva), avisa
+  y, por defecto, rehace todas las tallas de esa referencia.
+- Imprimir **al 100 % (tamaño real)**, sin «ajustar a página». Generar etiquetas no escribe nada en Holded.
 
 ## Documentos, skills e integraciones del asistente
 

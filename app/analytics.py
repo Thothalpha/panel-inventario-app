@@ -237,7 +237,7 @@ def compute(snapshot: dict, settings: dict) -> dict:
         rows[pid] = {
             **{k: p[k] for k in ("id", "ref", "name", "categ", "uom", "on_hand", "free", "virtual", "incoming",
                                  "outgoing", "cost", "price")},
-            "family": p.get("family") or _family(p["ref"]), "value": round(stock_base * p["cost"], 2),
+            "family": p.get("family") or _family(p["ref"]), "rumm_ref": p.get("rumm_ref") or "", "value": round(stock_base * p["cost"], 2),
             "demand_4w": last4, "demand_13w": last13, "demand_52w": last52,
             "daily_forecast": round(daily, 3), "forecast_30d": round(daily * 30, 1),
             "forecast_90d": round(sum(fc["forecast"][:13]) if h >= 13 else daily * 90, 1),
@@ -285,7 +285,7 @@ def _sizes(vlist, ws, h, lead, today):
             status = "ok"
         else:
             status = "sin demanda"
-        out.append({"size": v.get("size"), "sku": v.get("sku"), "on_hand": stock, "demand_13w": round(sum(y[-13:]), 1),
+        out.append({"size": v.get("size"), "sku": v.get("sku"), "gtin": v.get("barcode") or "", "on_hand": stock, "demand_13w": round(sum(y[-13:]), 1),
                     "forecast_30d": round(daily * 30, 1), "coverage_days": round(cov, 1) if cov is not None else None,
                     "stockout_date": (today + timedelta(days=int(cov))).isoformat() if cov is not None else None,
                     "status": status})
