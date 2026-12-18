@@ -104,6 +104,9 @@ TYPE_RULES = [
     (r"\btop\b|_top|crop", "Tops"),
     (r"merino|t-?shirt|camiseta|_cam\b|tecnic|oversi[sz]e|\bbasic\b|essential", "Camisetas"),
 ]
+# Excepciones confirmadas por RUMM (clave de modelo exacta → tipo); mandan sobre TYPE_RULES.
+# AEROSPLIT (colección BURGUNDY) es una chaqueta fina cortavientos; WAVE AEROSPLIT sí es un short.
+NAME_TYPES = {"AEROSPLIT": "Chaquetas y cortavientos"}
 OTHER_TYPE = "Otras prendas"
 DEFAULT_SIZED_TYPE = "Camisetas"
 COLLECTION_ATTR = "COLECCIONES"
@@ -344,7 +347,8 @@ def fetch_snapshot(c: HoldedReadOnly, grid: list, warnings: list) -> dict:
                     for i, v in enumerate(vlist))
         # Descripción sin la guía de tallas: «Camiseta técnica» en la guía no debe decidir el tipo de un short
         desc_short = re.split(r"(?i)gu[ií]a de tallas", str(p.get("description") or ""))[0]
-        categ = tags[0] if tags else detect_type(p.get("name"), p.get("sku"), desc_short, has_sizes=sized)
+        categ = tags[0] if tags else (NAME_TYPES.get(clasificacion.model_key(p.get("name")))
+                                      or detect_type(p.get("name"), p.get("sku"), desc_short, has_sizes=sized))
         products[pid] = {
             "id": pid, "tmpl_id": pid, "holded_id": p["id"], "ref": p.get("sku") or "", "name": p.get("name") or "",
             # Etiqueta de Holded si existe; si no, el tipo deducido del nombre

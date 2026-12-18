@@ -1684,6 +1684,26 @@ $("#p-csv").addEventListener("click", e => {
   exportCSV("Productos" + (fam ? " " + fam : "") + (cat ? " " + cat : ""), cols.map(c => c[1]),
     rows.map(p => cols.map(([k]) => p[k] ?? null)), e.currentTarget);
 });
+// Holded: una fila por talla (modelo → género → producto → talla), con los filtros aplicados
+$("#p-csv-tallas").addEventListener("click", e => {
+  if (!state.data) return;
+  const ST = { agotada: "Agotada", riesgo: "En riesgo", ok: "Bien", "sin demanda": "Sin ventas" };
+  const cols = ["Modelo", "Género", "Género deducido", "Producto", "Código RUMM", "Ref. Holded", "Tipo", "Tipo automático", LABELS.family,
+    "Talla", "SKU talla", "EAN", "Stock", "Vendidas 13 sem", "Previsión 30 d", "Cobertura (d)", "Rotura", "Estado"];
+  const filas = [];
+  for (const g of modelGroups(sortedProducts())) {
+    for (const p of g.items) {
+      const base = [g.model, p.gender || "Sin género", p.gender_inferred ? "Sí" : "No", p.name, p.rumm_ref || "", p.ref, p.categ,
+        p.categ_auto || p.categ, p.family || ""];
+      const sizes = p.sizes || [];
+      if (!sizes.length) filas.push([...base, "—", p.ref, "", p.on_hand, p.demand_13w, p.forecast_30d, p.coverage_days, p.stockout_date || "", ""]);
+      for (const z of sizes) filas.push([...base, z.size, z.sku || "", z.gtin || "", z.on_hand, z.demand_13w, z.forecast_30d, z.coverage_days,
+        z.stockout_date || "", ST[z.status] || z.status]);
+    }
+  }
+  const fam = $("#f-family").value, cat = $("#f-categ").value, gen = $("#f-gender").value;
+  exportCSV("Productos por talla" + [fam, cat, gen].filter(Boolean).map(x => " " + x).join(""), cols, filas, e.currentTarget);
+});
 $("#a-csv").addEventListener("click", e => {
   if (!state.data) return;
   const list = visibleAlerts();

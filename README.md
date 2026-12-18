@@ -21,6 +21,9 @@ el ERP, su clave y modelo de IA, sus datos, sus alertas, sus ajustes y su gasto 
 **Exportar a CSV:** botón «⬇ CSV» en las tablas (productos filtrados, alertas visibles, tallas y demás tablas del detalle,
 mayor demanda). Se guarda en Descargas con separador «;», decimales con coma y UTF-8, listo para Excel en español.
 
+**CSV por talla (solo Holded):** «⬇ CSV por talla» exporta una fila por talla (modelo, género, producto, tipo, colección,
+EAN, stock, ventas, previsión, cobertura y estado) de los productos filtrados.
+
 **Etiquetas RUMM V2 (solo Holded):** ver [Etiquetas de código de barras](#etiquetas-de-código-de-barras-rumm-v2-holded).
 
 **Novedades:** tras cada actualización, la primera vez que abres la app aparece una ventana con lo nuevo (solo una vez).
@@ -72,7 +75,7 @@ prefieres revisarlo antes de ejecutarlo, está en [`scripts/instalar-mac.sh`](sc
 | En la app | En Holded (API v2) |
 |---|---|
 | Productos y stock por almacén | Productos con stock (`has_stock`), `stocks` por almacén; archivados excluidos |
-| Tipo (categoría) | Primera etiqueta del producto; si no tiene, el tipo deducido del nombre (Camisetas, Shorts, Tirantes…); una prenda con tallas sin otra pista es «Camisetas». La guía de tallas de la descripción no cuenta |
+| Tipo (categoría) | Primera etiqueta del producto; si no tiene, el tipo deducido del nombre (Camisetas, Shorts, Tirantes…); una prenda con tallas sin otra pista es «Camisetas». La guía de tallas de la descripción no cuenta. Excepciones confirmadas en `NAME_TYPES` (AEROSPLIT = chaqueta cortavientos) |
 | Género | `MEN`/`MAN`/`HOMBRE` → Hombre, `WOMEN`/`WOMAN`/`MUJER` → Mujer, `UNISEX` en nombre, SKU o guía de tallas; accesorios = Unisex. Si un modelo tiene versión de mujer, la que no indica género es la de hombre |
 | Modelo | El nombre sin género ni «(copia)»: «BLUE WAVE MEN» y «BLUE WAVE WOMEN» → «BLUE WAVE». La lista de productos de Holded muestra una fila por modelo; al hacer clic se despliega por género y talla |
 | Correcciones | «✎ Corregir etiqueta» guarda tipo, género o modelo en `holded/clasificacion.json` de la app (por id de Holded). Holded no se modifica |

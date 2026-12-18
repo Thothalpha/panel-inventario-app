@@ -11,6 +11,9 @@ NOVEDADES = [
         "Si una etiqueta no es correcta, «✎ Corregir etiqueta» en el desplegable permite cambiar el tipo, el género o el modelo. "
         "Se guarda en la app; Holded no se modifica.",
         "Nuevo filtro por género y columnas Modelo y Género en el CSV.",
+        "Nuevo botón «⬇ CSV por talla»: una fila por talla con modelo, género, producto, tipo, colección, EAN, stock, "
+        "ventas, previsión y estado (respeta los filtros).",
+        "AEROSPLIT (BURGUNDY) ya sale como chaqueta cortavientos, no como short.",
     ]},
     {"version": "0.6.1", "fecha": "2026-12-04", "titulo": "Icono nuevo", "puntos": [
         "La app ya tiene su propio icono (el babuino de Thoth) en el Dock, Launchpad y la carpeta Aplicaciones, "
