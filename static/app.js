@@ -1688,17 +1688,15 @@ $("#p-csv").addEventListener("click", e => {
 $("#p-csv-tallas").addEventListener("click", e => {
   if (!state.data) return;
   const ST = { agotada: "Agotada", riesgo: "En riesgo", ok: "Bien", "sin demanda": "Sin ventas" };
-  const cols = ["Modelo", "Género", "Género deducido", "Producto", "Código RUMM", "Ref. Holded", "Tipo", "Tipo automático", LABELS.family,
-    "Talla", "SKU talla", "EAN", "Stock", "Vendidas 13 sem", "Previsión 30 d", "Cobertura (d)", "Rotura", "Estado"];
+  // Columnas elegidas por Rubén (18-12): sin modelo, género, ref. Holded, tipo automático, SKU ni EAN
+  const cols = ["Producto", "Código RUMM", "Tipo", LABELS.family, "Talla", "Stock", "Vendidas 13 sem", "Previsión 30 d", "Cobertura (d)", "Rotura", "Estado"];
   const filas = [];
   for (const g of modelGroups(sortedProducts())) {
     for (const p of g.items) {
-      const base = [g.model, p.gender || "Sin género", p.gender_inferred ? "Sí" : "No", p.name, p.rumm_ref || "", p.ref, p.categ,
-        p.categ_auto || p.categ, p.family || ""];
+      const base = [p.name, p.rumm_ref || "", p.categ, p.family || ""];
       const sizes = p.sizes || [];
-      if (!sizes.length) filas.push([...base, "—", p.ref, "", p.on_hand, p.demand_13w, p.forecast_30d, p.coverage_days, p.stockout_date || "", ""]);
-      for (const z of sizes) filas.push([...base, z.size, z.sku || "", z.gtin || "", z.on_hand, z.demand_13w, z.forecast_30d, z.coverage_days,
-        z.stockout_date || "", ST[z.status] || z.status]);
+      if (!sizes.length) filas.push([...base, "—", p.on_hand, p.demand_13w, p.forecast_30d, p.coverage_days, p.stockout_date || "", ""]);
+      for (const z of sizes) filas.push([...base, z.size, z.on_hand, z.demand_13w, z.forecast_30d, z.coverage_days, z.stockout_date || "", ST[z.status] || z.status]);
     }
   }
   const fam = $("#f-family").value, cat = $("#f-categ").value, gen = $("#f-gender").value;

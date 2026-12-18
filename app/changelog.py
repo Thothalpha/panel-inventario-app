@@ -4,6 +4,10 @@ from . import config
 
 # De la más reciente a la más antigua. Cada punto, una frase pensada para quien usa la app (no para programadores).
 NOVEDADES = [
+    {"version": "0.7.2", "fecha": "2026-12-18", "titulo": "CSV por talla más simple", "puntos": [
+        "«⬇ CSV por talla» exporta solo: producto, código RUMM, tipo, colección, talla, stock, vendidas 13 sem, "
+        "previsión 30 d, cobertura, rotura y estado.",
+    ]},
     {"version": "0.7.1", "fecha": "2026-12-18", "titulo": "Corrección de tipo", "puntos": [
         "WAVE AEROSPLIT también sale ya como chaqueta cortavientos (antes, como short).",
     ]},

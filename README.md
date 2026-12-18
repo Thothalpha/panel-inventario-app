@@ -21,8 +21,8 @@ el ERP, su clave y modelo de IA, sus datos, sus alertas, sus ajustes y su gasto 
 **Exportar a CSV:** botón «⬇ CSV» en las tablas (productos filtrados, alertas visibles, tallas y demás tablas del detalle,
 mayor demanda). Se guarda en Descargas con separador «;», decimales con coma y UTF-8, listo para Excel en español.
 
-**CSV por talla (solo Holded):** «⬇ CSV por talla» exporta una fila por talla (modelo, género, producto, tipo, colección,
-EAN, stock, ventas, previsión, cobertura y estado) de los productos filtrados.
+**CSV por talla (solo Holded):** «⬇ CSV por talla» exporta una fila por talla (producto, código RUMM, tipo, colección, talla,
+stock, vendidas 13 sem, previsión 30 d, cobertura, rotura y estado) de los productos filtrados.
 
 **Etiquetas RUMM V2 (solo Holded):** ver [Etiquetas de código de barras](#etiquetas-de-código-de-barras-rumm-v2-holded).
 
