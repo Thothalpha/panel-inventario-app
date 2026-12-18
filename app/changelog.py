@@ -4,6 +4,9 @@ from . import config
 
 # De la más reciente a la más antigua. Cada punto, una frase pensada para quien usa la app (no para programadores).
 NOVEDADES = [
+    {"version": "0.7.1", "fecha": "2026-12-18", "titulo": "Corrección de tipo", "puntos": [
+        "WAVE AEROSPLIT también sale ya como chaqueta cortavientos (antes, como short).",
+    ]},
     {"version": "0.7.0", "fecha": "2026-12-18", "titulo": "Productos de Holded por modelo, género y talla", "puntos": [
         "En Holded, la lista de productos agrupa cada modelo con sus versiones de hombre y mujer (p. ej. BLUE WAVE). "
         "Haz clic en la fila para desplegar el stock por talla de cada género y el detalle de cada talla.",

@@ -95,7 +95,8 @@ TYPE_RULES = [
     (r"\bgafas\b|glasses", "Gafas"),
     (r"flask|bid[oó]n|botella", "Hidratación"),
     (r"cintur[oó]n|\bbelt\b", "Cinturones"),
-    (r"short|aerosplit", "Shorts"),
+    (r"aerosplit", "Chaquetas y cortavientos"),   # AEROSPLIT y WAVE AEROSPLIT: chaquetas finas cortavientos (confirmado por RUMM)
+    (r"short", "Shorts"),
     (r"tights|\bmallas?\b|legging", "Mallas"),
     (r"pantal[oó]n|\bpants?\b|_pant", "Pantalones"),
     (r"wind ?jacket|windbreaker|cortavientos|contavientos|\bwind\b|_wind|loveshell|jacket|chaqueta", "Chaquetas y cortavientos"),
@@ -104,9 +105,8 @@ TYPE_RULES = [
     (r"\btop\b|_top|crop", "Tops"),
     (r"merino|t-?shirt|camiseta|_cam\b|tecnic|oversi[sz]e|\bbasic\b|essential", "Camisetas"),
 ]
-# Excepciones confirmadas por RUMM (clave de modelo exacta → tipo); mandan sobre TYPE_RULES.
-# AEROSPLIT (colección BURGUNDY) es una chaqueta fina cortavientos; WAVE AEROSPLIT sí es un short.
-NAME_TYPES = {"AEROSPLIT": "Chaquetas y cortavientos"}
+# Excepciones por modelo exacto (clave de modelo → tipo); mandan sobre TYPE_RULES. Vacío por ahora.
+NAME_TYPES = {}
 OTHER_TYPE = "Otras prendas"
 DEFAULT_SIZED_TYPE = "Camisetas"
 COLLECTION_ATTR = "COLECCIONES"
