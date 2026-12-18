@@ -20,7 +20,7 @@ import anthropic
 import openai
 
 from . import alerts as alerts_mod
-from . import analytics, config, credentials, data, etiquetas, files, holded, integrations, skills
+from . import analytics, clasificacion, config, credentials, data, etiquetas, files, holded, integrations, skills
 
 log = logging.getLogger(__name__)
 MAX_TOOL_CHARS = 30000
@@ -310,7 +310,8 @@ class _LazyState:
 def _state():
     s = config.load_settings()
     snap = data.get_snapshot()
-    metrics = analytics.compute(snap, s)
+    ovr = clasificacion.load_overrides() if config.section() == "holded" else {}
+    metrics = analytics.compute(snap, s, ovr)
     al = alerts_mod.evaluate(metrics, snap, s)
     return s, snap, metrics, al
 
@@ -319,7 +320,7 @@ _COMPACT = ["ref", "name", "categ", "uom", "on_hand", "virtual", "incoming", "ou
             "demand_13w", "demand_52w", "forecast_30d", "forecast_90d", "coverage_days", "coverage_virtual_days",
             "stockout_date", "lead_time_days", "supplier", "safety_stock", "reorder_point", "suggested_order",
             "orderpoint_min", "orderpoint_max", "abc", "xyz", "days_idle", "pending_po_qty", "method", "accuracy",
-            "family", "sizes_out", "sizes_risk", "returns_52w", "return_rate", "revenue_52w", "channels"]
+            "family", "sizes_out", "sizes_risk", "returns_52w", "return_rate", "revenue_52w", "channels", "model", "gender"]
 
 
 def _compact(r):

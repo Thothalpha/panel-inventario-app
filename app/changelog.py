@@ -4,6 +4,14 @@ from . import config
 
 # De la más reciente a la más antigua. Cada punto, una frase pensada para quien usa la app (no para programadores).
 NOVEDADES = [
+    {"version": "0.7.0", "fecha": "2026-12-18", "titulo": "Productos de Holded por modelo, género y talla", "puntos": [
+        "En Holded, la lista de productos agrupa cada modelo con sus versiones de hombre y mujer (p. ej. BLUE WAVE). "
+        "Haz clic en la fila para desplegar el stock por talla de cada género y el detalle de cada talla.",
+        "Etiquetas de tipo mejoradas: las camisetas de diseño ya no salen como «Otras prendas».",
+        "Si una etiqueta no es correcta, «✎ Corregir etiqueta» en el desplegable permite cambiar el tipo, el género o el modelo. "
+        "Se guarda en la app; Holded no se modifica.",
+        "Nuevo filtro por género y columnas Modelo y Género en el CSV.",
+    ]},
     {"version": "0.6.1", "fecha": "2026-12-04", "titulo": "Icono nuevo", "puntos": [
         "La app ya tiene su propio icono (el babuino de Thoth) en el Dock, Launchpad y la carpeta Aplicaciones, "
         "en lugar del logo de Python. Si aún ves el antiguo, cierra la app y vuelve a abrirla.",

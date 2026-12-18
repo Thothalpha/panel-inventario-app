@@ -23,7 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from urllib.parse import unquote
 
-from . import (ai, alerts, analytics, changelog, config, credentials, data, etiquetas, files, holded, integrations,
+from . import (ai, alerts, analytics, changelog, clasificacion, config, credentials, data, etiquetas, files, holded, integrations,
                models_catalog, skills)
 from .odoo_client import DB_HINT, fault_message, is_db_fault
 
@@ -87,11 +87,12 @@ _mlock = threading.Lock()
 def state(force=False):
     s = config.load_settings()
     snap = data.get_snapshot(force=force)
-    key = (snap["generated_at"], id(snap), json.dumps(s, sort_keys=True))
+    ovr = clasificacion.load_overrides() if config.section() == "holded" else {}
+    key = (snap["generated_at"], id(snap), json.dumps(s, sort_keys=True), json.dumps(ovr, sort_keys=True))
     with _mlock:
         mc = _mcache.setdefault(config.section(), {"key": None, "metrics": None})
         if mc["key"] != key:
-            mc.update(key=key, metrics=analytics.compute(snap, s))
+            mc.update(key=key, metrics=analytics.compute(snap, s, ovr))
         metrics = mc["metrics"]
     al = alerts.evaluate(metrics, snap, s)
     return s, snap, metrics, al
@@ -150,6 +151,19 @@ def product(pid: int):
     if pid not in metrics:
         raise HTTPException(404, "Producto no encontrado")
     return analytics.product_detail(snap, s, pid, metrics)
+
+
+@app.post("/api/products/clasificacion")
+async def set_clasificacion(req: Request, user: str = Depends(auth)):
+    """Corrección manual de tipo / género / modelo de un producto de Holded. Se guarda en la app; Holded no se toca."""
+    if config.section() != "holded":
+        raise HTTPException(400, "Solo disponible en la sección Holded")
+    b = await req.json()
+    try:
+        cur = clasificacion.save_override(b.get("holded_id"), b.get("tipo"), b.get("genero"), b.get("modelo"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "override": cur}
 
 
 @app.post("/api/alerts/ack")

@@ -13,6 +13,7 @@ La precisión se mide con backtest: se ajusta sin las últimas 12 semanas y se c
 import math
 import statistics
 from .alerts import family as _family
+from . import clasificacion
 from datetime import date, timedelta
 
 Z_TABLE = {0.80: 0.842, 0.85: 1.036, 0.90: 1.282, 0.95: 1.645, 0.975: 1.960, 0.98: 2.054, 0.99: 2.326}
@@ -185,7 +186,7 @@ def _round_up(q, multiple, min_qty):
     return float(math.ceil(q))
 
 
-def compute(snapshot: dict, settings: dict) -> dict:
+def compute(snapshot: dict, settings: dict, overrides: dict | None = None) -> dict:
     ws = snapshot["week_starts"]
     h = settings["horizonte_semanas"]
     z = z_for(settings["nivel_servicio"])
@@ -264,6 +265,7 @@ def compute(snapshot: dict, settings: dict) -> dict:
             "sizes_risk": [z["size"] for z in sizes if z["status"] == "riesgo"],
         }
 
+    clasificacion.apply(rows, snapshot["products"], overrides or {})
     _classify(rows, settings)
     return rows
 

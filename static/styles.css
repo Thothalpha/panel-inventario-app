@@ -366,3 +366,30 @@ dialog#labels { width: min(1180px, 97vw); max-height: 94vh; border: 1px solid va
 .toast .file-card { margin-top: 6px; }
 .toast .toast-x { float: right; border: 0; background: none; cursor: pointer; color: var(--ink-2); font-size: 16px; }
 .toast .err { color: var(--critical); }
+
+/* Holded: lista por modelo → género → talla */
+.tbl tr.model-row .caret { display: inline-block; width: 1em; color: var(--ink-2); }
+.tbl tr.model-row.open { background: var(--surface-2); }
+.tbl tr.model-detail { cursor: default; }
+.tbl tr.model-detail:hover { background: transparent; }
+.tbl tr.model-detail > td { padding: 4px 10px 16px 32px; background: var(--surface-2); white-space: normal; }
+.model-panel { display: flex; flex-direction: column; gap: 12px; }
+.model-panel .tbl { background: var(--surface); }
+.model-panel .tbl tbody tr { cursor: default; }
+.tbl.matrix, .tbl.sizes { width: auto; }
+.tbl.sizes th, .tbl.sizes td { padding: 6px 14px; }
+.model-panel { position: sticky; left: 32px; max-width: calc(100vw - 240px); }
+.tbl.matrix td.st-agotada { color: var(--critical); font-weight: 600; }
+.tbl.matrix td.st-riesgo { color: var(--serious); font-weight: 600; }
+.gsec h4 { margin: 4px 0 6px; font-size: 14px; }
+.gblock { border: 1px solid var(--grid); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
+.gblock-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.gblock-head .spacer { flex: 1; }
+.gchip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 10px; margin-left: 4px; border: 1px solid var(--grid); color: var(--ink-2); }
+.gchip.g-hombre { color: var(--s1); border-color: currentColor; }
+.gchip.g-mujer { color: var(--s2); border-color: currentColor; }
+.gchip.g-unisex { color: var(--s3); border-color: currentColor; }
+form.clasif { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px 10px; margin: 0 0 8px; border-radius: 8px; background: var(--surface-2); }
+form.clasif p { flex-basis: 100%; margin: 0; }
+form.clasif label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-2); }
+form.clasif .warn { flex-basis: 100%; }

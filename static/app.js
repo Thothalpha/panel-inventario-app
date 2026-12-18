@@ -1,7 +1,7 @@
 /* Panel de inventario — frontend */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const state = { data: null, rules: null, sort: { key: "value", dir: -1 }, sev: "", chat: [], charts: {}, sel: new Set(), detailPid: null };
+const state = { data: null, rules: null, sort: { key: "value", dir: -1 }, sev: "", chat: [], charts: {}, sel: new Set(), detailPid: null, open: new Set(), editPid: null };
 
 const nf = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
@@ -325,14 +325,15 @@ function renderFilters() {
   const uniq = f => [...new Set(state.data.products.map(f).filter(Boolean))].sort((a, b) => String(a).localeCompare(b, "es"));
   fillSelect($("#f-categ"), uniq(p => p.categ), `Todas: ${LABELS.categ.toLowerCase()}`);
   fillSelect($("#f-family"), uniq(p => p.family), `Todas las ${LABELS.families.toLowerCase()}`);
+  if (grouped()) fillSelect($("#f-gender"), GEN_ORDER.filter(g => state.data.products.some(p => genOf(p) === g)), "Todos los géneros");
 }
 function filteredProducts() {
   const t = $("#f-text").value.trim().toLowerCase(), c = $("#f-categ").value, abc = $("#f-abc").value, st = $("#f-state").value;
-  const fam = $("#f-family").value;
+  const fam = $("#f-family").value, gen = grouped() ? $("#f-gender").value : "";
   const riskIds = new Set(state.data.alerts.filter(a => a.kind === "rotura" || a.kind === "riesgo_rotura").map(a => a.product_id));
   return state.data.products.filter(p =>
     (!t || p.ref.toLowerCase().includes(t) || p.name.toLowerCase().includes(t)) && (!c || p.categ === c) && (!abc || p.abc === abc) &&
-    (!fam || p.family === fam) &&
+    (!fam || p.family === fam) && (!gen || (p.gender || "Sin género") === gen) &&
     (!st || (st === "riesgo" && riskIds.has(p.id)) || (st === "pedir" && p.suggested_order > 0) ||
       (st === "exceso" && p.coverage_days > 365) || (st === "parado" && p.days_idle > 180 && p.on_hand > 0) || (st === "stock" && p.on_hand > 0) || (st === "tallas" && (p.sizes_out || []).length)));
 }
@@ -354,6 +355,7 @@ function updateLabelBtn() {
   $("#p-labels").textContent = n ? `🏷 Etiquetas V2 (${n})` : "🏷 Etiquetas V2";
 }
 function renderProducts() {
+  if (grouped()) return renderGrouped();
   const rows = sortedProducts();
   const { key, dir } = state.sort;
   $("#f-count").textContent = `${rows.length} productos` + (canLabel() && state.sel.size ? ` · ${state.sel.size} marcados` : "");
@@ -385,7 +387,185 @@ function renderProducts() {
   $("#sel-all")?.addEventListener("change", e => { shown.forEach(p => e.target.checked ? state.sel.add(p.id) : state.sel.delete(p.id)); renderProducts(); });
   if (selCol) updateLabelBtn();
 }
-["#f-text", "#f-categ", "#f-family", "#f-abc", "#f-state"].forEach(s => $(s).addEventListener("input", renderProducts));
+["#f-text", "#f-categ", "#f-family", "#f-gender", "#f-abc", "#f-state"].forEach(s => $(s).addEventListener("input", renderProducts));
+
+/* ---------------------------------------------------------------- Holded: modelo → género → talla */
+const grouped = () => SECTION === "holded" && (state.data?.products || []).some(p => p.model_key);
+const GEN_ORDER = ["Hombre", "Mujer", "Unisex", "Sin género"];
+const genOf = p => p.gender || "Sin género";
+const SUMS = ["on_hand", "virtual", "incoming", "forecast_30d", "demand_13w", "demand_52w", "reorder_point", "suggested_order", "revenue_52w", "value", "daily_forecast"];
+function modelGroups(rows) {
+  const by = new Map();
+  for (const p of rows) {
+    const k = p.model_key || ("#" + p.id);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(p);
+  }
+  return [...by.entries()].map(([key, items]) => {
+    items.sort((a, b) => GEN_ORDER.indexOf(genOf(a)) - GEN_ORDER.indexOf(genOf(b)) || a.name.localeCompare(b.name, "es"));
+    const g = { key, items, id: items[0].id, model: items[0].model || items[0].name };
+    for (const k of SUMS) g[k] = items.reduce((t, p) => t + (+p[k] || 0), 0);
+    g.name = g.model;
+    g.ref = items.length === 1 ? items[0].ref : `${items.length} refs.`;
+    const uniq = f => [...new Set(items.map(f).filter(Boolean))];
+    g.categ = uniq(p => p.categ).join(" / ");
+    g.family = uniq(p => p.family).join(" / ");
+    g.genders = uniq(genOf);
+    g.coverage_days = g.daily_forecast > 0 ? Math.max(g.on_hand, 0) / g.daily_forecast : (g.on_hand > 0 ? null : 0);
+    const dates = items.map(p => p.stockout_date).filter(Boolean).sort();
+    g.stockout_date = dates[0] || null;
+    g.lead_time_days = Math.max(...items.map(p => p.lead_time_days || 0));
+    g.abc = items.map(p => p.abc).filter(Boolean).sort()[0] || null;
+    g.xyz = items.length === 1 ? items[0].xyz : null;
+    const idle = items.map(p => p.days_idle).filter(v => v !== null && v !== undefined);
+    g.days_idle = idle.length ? Math.min(...idle) : null;
+    const multi = g.genders.length > 1;
+    g.sizes_out = items.flatMap(p => (p.sizes_out || []).map(z => multi ? `${genOf(p)} ${z}` : z));
+    g.overridden = items.some(p => p.overrides && Object.keys(p.overrides).length);
+    return g;
+  });
+}
+function renderGrouped() {
+  const groups = modelGroups(filteredProducts());
+  const { key, dir } = state.sort;
+  groups.sort((a, b) => {
+    const val = v => Array.isArray(v) ? v.length : v;
+    const x = val(a[key]), y = val(b[key]);
+    if (x === null || x === undefined) return 1;
+    if (y === null || y === undefined) return -1;
+    return (typeof x === "string" ? x.localeCompare(y, "es") : x - y) * dir;
+  });
+  const nProd = groups.reduce((t, g) => t + g.items.length, 0);
+  const count = () => `${groups.length} modelos · ${nProd} productos` + (state.sel.size ? ` · ${state.sel.size} marcados` : "");
+  $("#f-count").textContent = count();
+  const cols = COLS();
+  const selCol = canLabel();
+  const shown = groups.slice(0, 400);
+  const nCols = cols.length + (selCol ? 1 : 0);
+  const allSel = shown.length && shown.every(g => g.items.every(p => state.sel.has(p.id)));
+  const head = `<thead><tr>${selCol ? `<th class="sel"><input type="checkbox" id="sel-all" ${allSel ? "checked" : ""} title="Marcar los filtrados" aria-label="Marcar todos los productos filtrados"></th>` : ""}${cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? "num" : ""}" ${k === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${k === "name" ? "Modelo" : l}</th>`).join("")}</tr></thead>`;
+  const cell = (g, k, n) => {
+    let v = g[k];
+    if (k === "name") {
+      const open = state.open.has(g.key);
+      const chips = g.genders.map(x => `<span class="gchip g-${x === "Sin género" ? "none" : x.toLowerCase()}">${esc(x)}</span>`).join("");
+      return `<span class="caret" aria-hidden="true">${open ? "▾" : "▸"}</span> <b>${esc(g.model)}</b> ${chips}`;
+    }
+    if (k === "categ") return esc(v || "—") + (g.overridden ? ` <span class="muted" title="Corregido a mano en la app">✎</span>` : "");
+    if (k === "stockout_date") return fmtDate(v);
+    if (k === "sizes_out") return esc((v || []).join(", ") || "—");
+    if (k === "value") return fmt(v);
+    if (n) return v === null || v === undefined ? "—" : fmt(v);
+    return esc(v ?? "—");
+  };
+  const body = shown.map(g => {
+    const open = state.open.has(g.key);
+    const sel = g.items.every(p => state.sel.has(p.id));
+    const row = `<tr class="model-row${open ? " open" : ""}" data-key="${esc(g.key)}" aria-expanded="${open}">${selCol ? `<td class="sel"><input type="checkbox" data-gsel="${esc(g.key)}" ${sel ? "checked" : ""} aria-label="Marcar ${esc(g.model)}"></td>` : ""}${cols.map(([k, , n]) => `<td class="${n ? "num" : ""} ${k === "name" ? "name" : ""}">${cell(g, k, n)}</td>`).join("")}</tr>`;
+    return row + (open ? `<tr class="model-detail"><td colspan="${nCols}">${modelDetail(g)}</td></tr>` : "");
+  }).join("");
+  $("#products").innerHTML = head + `<tbody>${body}</tbody>`;
+  $$("#products th[data-k]").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === "coverage_days" || k === "ref" || k === "name" ? 1 : -1) };
+    renderProducts();
+  }));
+  $$("#products tr.model-row").forEach(tr => tr.addEventListener("click", e => {
+    if (e.target.closest(".sel")) return;
+    const k = tr.dataset.key;
+    state.open.has(k) ? state.open.delete(k) : state.open.add(k);
+    renderProducts();
+  }));
+  const byKey = new Map(groups.map(g => [g.key, g]));
+  $$("#products [data-gsel]").forEach(cb => cb.addEventListener("change", () => {
+    byKey.get(cb.dataset.gsel).items.forEach(p => cb.checked ? state.sel.add(p.id) : state.sel.delete(p.id));
+    updateLabelBtn(); $("#f-count").textContent = count();
+  }));
+  $$("#products [data-psel]").forEach(cb => cb.addEventListener("change", () => {
+    cb.checked ? state.sel.add(+cb.dataset.psel) : state.sel.delete(+cb.dataset.psel);
+    renderProducts();
+  }));
+  $("#sel-all")?.addEventListener("change", e => { shown.forEach(g => g.items.forEach(p => e.target.checked ? state.sel.add(p.id) : state.sel.delete(p.id))); renderProducts(); });
+  $$("#products [data-detail]").forEach(b => b.addEventListener("click", () => openDetail(+b.dataset.detail)));
+  $$("#products [data-edit]").forEach(b => b.addEventListener("click", () => { state.editPid = state.editPid === +b.dataset.edit ? null : +b.dataset.edit; renderProducts(); }));
+  $$("#products form.clasif").forEach(f => f.addEventListener("submit", e => { e.preventDefault(); saveClasif(f, false); }));
+  $$("#products [data-reset]").forEach(b => b.addEventListener("click", () => saveClasif(b.closest("form"), true)));
+  if (selCol) updateLabelBtn();
+}
+const ST_SIZE = { agotada: "⛔ Agotada", riesgo: "▲ En riesgo", ok: "Bien", "sin demanda": "Sin ventas" };
+function modelDetail(g) {
+  const selCol = canLabel();
+  const blocks = GEN_ORDER.map(gen => [gen, g.items.filter(p => genOf(p) === gen)]).filter(([, l]) => l.length);
+  // Matriz de stock: una fila por producto (género), una columna por talla
+  const sizeSet = [];
+  g.items.forEach(p => (p.sizes || []).forEach(z => { if (!sizeSet.includes(z.size)) sizeSet.push(z.size); }));
+  const ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "Única"];
+  sizeSet.sort((a, b) => (ORDER.indexOf(a) < 0 ? 99 : ORDER.indexOf(a)) - (ORDER.indexOf(b) < 0 ? 99 : ORDER.indexOf(b)) || a.localeCompare(b));
+  const matrix = sizeSet.length ? `<div class="table-wrap"><table class="tbl matrix"><thead><tr><th>Stock por talla</th>${sizeSet.map(z => `<th class="num">${esc(z)}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>${
+    g.items.map(p => {
+      const bySize = Object.fromEntries((p.sizes || []).map(z => [z.size, z]));
+      return `<tr><td>${esc(genOf(p))}${g.items.filter(q => genOf(q) === genOf(p)).length > 1 ? ` <span class="muted">· ${esc(p.name)}</span>` : ""}</td>${sizeSet.map(sz => {
+        const z = bySize[sz];
+        return `<td class="num ${z ? "st-" + z.status.replace(" ", "-") : "muted"}">${z ? fmt(z.on_hand) : "·"}</td>`;
+      }).join("")}<td class="num"><b>${fmt(p.on_hand)}</b></td></tr>`;
+    }).join("")}</tbody></table></div>` : "";
+  const prodBlock = p => {
+    const sizes = p.sizes || [];
+    const ean = sizes.some(z => z.gtin);
+    const tbl = sizes.length ? `<div class="table-wrap"><table class="tbl sizes"><thead><tr><th>Talla</th><th>SKU</th>${ean ? "<th>EAN</th>" : ""}<th class="num">Stock</th><th class="num">Vendidas 13 sem</th><th class="num">Previsión 30 d</th><th class="num">Cobertura (d)</th><th>Rotura</th><th>Estado</th></tr></thead><tbody>${
+      sizes.map(z => `<tr><td><b>${esc(z.size)}</b></td><td>${esc(z.sku || "—")}</td>${ean ? `<td>${esc(z.gtin || "—")}</td>` : ""}<td class="num">${fmt(z.on_hand)}</td><td class="num">${fmt(z.demand_13w)}</td><td class="num">${fmt(z.forecast_30d)}</td><td class="num">${z.coverage_days === null ? "—" : fmt(z.coverage_days)}</td><td>${fmtDate(z.stockout_date)}</td><td><span class="size-st ${z.status.replace(" ", "-")}">${ST_SIZE[z.status] || esc(z.status)}</span></td></tr>`).join("")
+    }</tbody></table></div>` : `<p class="muted small">Sin tallas en ${esc(ERP())}: stock ${fmt(p.on_hand)} uds · demanda 30 d ${fmt(p.forecast_30d)}</p>`;
+    const ov = p.overrides || {};
+    const auto = [p.categ_auto !== p.categ ? `tipo automático: ${p.categ_auto}` : "", p.gender_inferred ? "género deducido por la pareja de mujer" : ""].filter(Boolean).join(" · ");
+    return `<div class="gblock">
+      <div class="gblock-head">
+        ${selCol ? `<input type="checkbox" data-psel="${p.id}" ${state.sel.has(p.id) ? "checked" : ""} aria-label="Marcar ${esc(p.name)} para etiquetas">` : ""}
+        <div><b>${esc(p.name)}</b> <span class="muted">· ${esc(p.rumm_ref || p.ref)} · ${esc(p.categ)}${Object.keys(ov).length ? " ✎" : ""}${auto ? ` · <i>${esc(auto)}</i>` : ""}</span>
+          <div class="muted small">Stock ${fmt(p.on_hand)} · previsto ${fmt(p.virtual)} · demanda 30 d ${fmt(p.forecast_30d)} · cobertura ${p.coverage_days === null ? "—" : fmt(p.coverage_days) + " d"}${p.suggested_order ? ` · <b>sugerido ${fmt(p.suggested_order)}</b>` : ""}</div></div>
+        <span class="spacer"></span>
+        <button class="btn ghost small" data-edit="${p.id}">✎ Corregir etiqueta</button>
+        <button class="btn ghost small" data-detail="${p.id}">Detalle y previsión</button>
+      </div>
+      ${state.editPid === p.id ? clasifForm(p) : ""}
+      ${tbl}
+    </div>`;
+  };
+  return `<div class="model-panel">${matrix}${blocks.map(([gen, list]) => `<section class="gsec"><h4>${esc(gen)} <span class="muted small">· ${list.length > 1 ? list.length + " productos · " : ""}${fmt(list.reduce((t, p) => t + p.on_hand, 0))} uds en stock</span></h4>${list.map(prodBlock).join("")}</section>`).join("")}</div>`;
+}
+function clasifForm(p) {
+  const ov = p.overrides || {};
+  const tipos = [...new Set(state.data.products.map(x => x.categ_auto || x.categ).concat(state.data.products.map(x => x.categ)))].filter(Boolean).sort((a, b) => a.localeCompare(b, "es"));
+  const modelos = [...new Set(state.data.products.map(x => x.model).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  return `<form class="clasif" data-hid="${esc(p.holded_id)}">
+    <p class="muted small">La corrección se guarda en esta app (${esc(ERP())} no se modifica). Déjalo en blanco para volver a lo automático.</p>
+    <label>Tipo <input name="tipo" list="dl-tipos" value="${esc(ov.tipo || "")}" placeholder="${esc(p.categ_auto || p.categ)}"></label>
+    <label>Género <select name="genero"><option value="">Automático${p.gender && !ov.genero ? ` (${esc(p.gender)})` : ""}</option>${["Hombre", "Mujer", "Unisex"].map(g => `<option ${ov.genero === g ? "selected" : ""}>${g}</option>`).join("")}</select></label>
+    <label>Modelo <input name="modelo" list="dl-modelos" value="${esc(ov.modelo || "")}" placeholder="${esc(p.model)}" title="Para agrupar con su pareja (p. ej. «Deegre Black Women» con «Degree Black»)"></label>
+    <button class="btn primary small" type="submit">Guardar</button>
+    ${Object.keys(ov).length ? `<button class="btn ghost small" type="button" data-reset>Restablecer</button>` : ""}
+    <datalist id="dl-tipos">${tipos.map(t => `<option value="${esc(t)}"></option>`).join("")}</datalist>
+    <datalist id="dl-modelos">${modelos.map(t => `<option value="${esc(t)}"></option>`).join("")}</datalist>
+  </form>`;
+}
+async function saveClasif(form, reset) {
+  const fd = new FormData(form);
+  const body = { holded_id: form.dataset.hid, tipo: reset ? "" : fd.get("tipo"), genero: reset ? "" : fd.get("genero"), modelo: reset ? "" : fd.get("modelo") };
+  form.querySelectorAll("button").forEach(b => b.disabled = true);
+  try {
+    await api("/api/products/clasificacion", { method: "POST", body: JSON.stringify(body) });
+    const p = state.data.products.find(x => x.holded_id === body.holded_id);
+    state.editPid = null;
+    state.data = await api("/api/dashboard");
+    // Mantener desplegado el modelo (puede haber cambiado de clave al corregir el modelo)
+    const np = state.data.products.find(x => x.holded_id === body.holded_id);
+    if (np?.model_key) state.open.add(np.model_key);
+    if (p?.model_key) state.open.add(p.model_key);
+    render();
+  } catch (e) {
+    form.querySelectorAll("button").forEach(b => b.disabled = false);
+    form.insertAdjacentHTML("beforeend", `<div class="warn">${esc(e.message)}</div>`);
+  }
+}
 
 /* ---------------------------------------------------------------- detalle */
 async function openDetail(pid) {
@@ -1498,7 +1678,7 @@ document.addEventListener("click", e => {
 });
 $("#p-csv").addEventListener("click", e => {
   if (!state.data) return;
-  const cols = [...(SECTION === "holded" ? [["rumm_ref", "Código RUMM"]] : []), ...COLS()];
+  const cols = [...(SECTION === "holded" ? [["rumm_ref", "Código RUMM"], ["model", "Modelo"], ["gender", "Género"]] : []), ...COLS()];
   const rows = sortedProducts();
   const fam = $("#f-family").value, cat = $("#f-categ").value;
   exportCSV("Productos" + (fam ? " " + fam : "") + (cat ? " " + cat : ""), cols.map(c => c[1]),

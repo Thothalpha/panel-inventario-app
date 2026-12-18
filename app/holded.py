@@ -24,6 +24,8 @@ import urllib.request
 from collections import defaultdict
 from datetime import date, datetime
 
+from . import clasificacion
+
 log = logging.getLogger(__name__)
 BASE_URL = os.environ.get("HOLDED_BASE_URL") or "https://api.holded.com/api/v2"  # override solo para pruebas
 MIN_INTERVAL = 0.65            # ≈ 92 peticiones/min, por debajo del límite de 100
@@ -103,17 +105,19 @@ TYPE_RULES = [
     (r"merino|t-?shirt|camiseta|_cam\b|tecnic|oversi[sz]e|\bbasic\b|essential", "Camisetas"),
 ]
 OTHER_TYPE = "Otras prendas"
+DEFAULT_SIZED_TYPE = "Camisetas"
 COLLECTION_ATTR = "COLECCIONES"
 SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "Única"]
 
 
-def detect_type(*texts) -> str:
+def detect_type(*texts, has_sizes: bool = False) -> str:
     t = " ".join(str(x or "") for x in texts).lower()
     t = re.sub(r"<[^>]+>", " ", t)
     for pattern, label in TYPE_RULES:
         if re.search(pattern, t):
             return label
-    return OTHER_TYPE
+    # En RUMM, una prenda con tallas y nombre de diseño (BLUE WAVE, KIKKO, VULCANO…) es una camiseta
+    return DEFAULT_SIZED_TYPE if has_sizes else OTHER_TYPE
 
 
 def detect_collection(product: dict, known: set) -> str:
@@ -336,10 +340,15 @@ def fetch_snapshot(c: HoldedReadOnly, grid: list, warnings: list) -> dict:
         vcosts = [num(v.get("cost")) or num(v.get("purchase_price")) for v in vlist]
         vcosts = [x for x in vcosts if x > 0]
         cost = num(p.get("cost")) or num(p.get("purchase_price")) or (sum(vcosts) / len(vcosts) if vcosts else 0.0)
+        sized = any(variant_size(v, i) not in ("Única",) and not variant_size(v, i).startswith("Variante")
+                    for i, v in enumerate(vlist))
+        # Descripción sin la guía de tallas: «Camiseta técnica» en la guía no debe decidir el tipo de un short
+        desc_short = re.split(r"(?i)gu[ií]a de tallas", str(p.get("description") or ""))[0]
+        categ = tags[0] if tags else detect_type(p.get("name"), p.get("sku"), desc_short, has_sizes=sized)
         products[pid] = {
             "id": pid, "tmpl_id": pid, "holded_id": p["id"], "ref": p.get("sku") or "", "name": p.get("name") or "",
             # Etiqueta de Holded si existe; si no, el tipo deducido del nombre
-            "categ": tags[0] if tags else detect_type(p.get("name"), p.get("sku"), p.get("description")),
+            "categ": categ,
             "family": detect_collection(p, known_collections), "uom": "Unidades",
             "on_hand": on_hand, "free": on_hand, "virtual": on_hand, "incoming": 0.0, "outgoing": 0.0,
             "cost": cost, "price": num(p.get("price")),
@@ -347,6 +356,9 @@ def fetch_snapshot(c: HoldedReadOnly, grid: list, warnings: list) -> dict:
             # Para las etiquetas: código RUMM (en la descripción), EAN, precio con impuestos y color si existe
             "rumm_ref": rumm_ref(p), "barcode": ean_of(p.get("barcode")), "price_total": num(p.get("total")),
             "color": option_value(p.get("attributes"), COLOR_NAMES),
+            # Para agrupar en la lista: modelo (nombre sin género) y género deducidos; las correcciones se aplican luego
+            "model_auto": clasificacion.model_name(p.get("name")),
+            "gender_auto": clasificacion.detect_gender(p.get("name"), p.get("sku"), p.get("description"), categ),
         }
         if vlist:
             variants[pid] = []
